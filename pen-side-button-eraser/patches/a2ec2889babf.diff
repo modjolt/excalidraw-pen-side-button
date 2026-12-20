@@ -1,0 +1,167 @@
+diff --git a/packages/excalidraw/actions/actionTogglePenSideButtonEraser.tsx b/packages/excalidraw/actions/actionTogglePenSideButtonEraser.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..741a6f65e007d0a25faaf1ac8c44d6a0e4e57ab5
+--- /dev/null
++++ b/packages/excalidraw/actions/actionTogglePenSideButtonEraser.tsx
+@@ -0,0 +1,30 @@
++import { EraserIcon } from "../components/icons";
++import { CaptureUpdateAction } from "../store";
++
++import { register } from "./register";
++
++/**
++ * "Pen side button erases": while a pen's side (barrel) button is held, the pen erases, and the tool
++ * in use comes back when it is released, as with a pen's eraser end. Off by default, because the side
++ * button opens the context menu otherwise.
++ */
++export const actionTogglePenSideButtonEraser = register({
++  name: "penSideButtonErases",
++  label: "buttons.penSideButtonErases",
++  icon: EraserIcon,
++  viewMode: false,
++  trackEvent: {
++    category: "canvas",
++    predicate: (appState) => !appState.penSideButtonErases,
++  },
++  perform(elements, appState) {
++    return {
++      appState: {
++        ...appState,
++        penSideButtonErases: !this.checked!(appState),
++      },
++      captureUpdate: CaptureUpdateAction.EVENTUALLY,
++    };
++  },
++  checked: (appState) => appState.penSideButtonErases,
++});
+diff --git a/packages/excalidraw/actions/index.ts b/packages/excalidraw/actions/index.ts
+index d2837bfe1a6f6b52209e64c2a4f8acae3d500059..ea0dcca78cf417fa58461457b1b9f8be036f6c43 100644
+--- a/packages/excalidraw/actions/index.ts
++++ b/packages/excalidraw/actions/index.ts
+@@ -91,3 +91,5 @@ export { actionToggleLinearEditor } from "./actionLinearEditor";
+ export { actionToggleSearchMenu } from "./actionToggleSearchMenu";
+ 
+ export { actionToggleCropEditor } from "./actionCropEditor";
++
++export { actionTogglePenSideButtonEraser } from "./actionTogglePenSideButtonEraser";
+diff --git a/packages/excalidraw/actions/types.ts b/packages/excalidraw/actions/types.ts
+index 239720181b09e4a2a765dbde68532c769ae42aaa..f4317d70a0958b92c561edafe53a824096a7a0e2 100644
+--- a/packages/excalidraw/actions/types.ts
++++ b/packages/excalidraw/actions/types.ts
+@@ -64,6 +64,7 @@ export type ActionName =
+   | "changeFillStyle"
+   | "changeStrokeWidth"
+   | "changeStrokeShape"
++  | "penSideButtonErases"
+   | "changeSloppiness"
+   | "changeStrokeStyle"
+   | "changeArrowhead"
+diff --git a/packages/excalidraw/appState.ts b/packages/excalidraw/appState.ts
+index 73be77bb8df4c4753f579b3865156c17e640d7a0..0a33e58dcb3788062c55fc15d3698408bd01b62f 100644
+--- a/packages/excalidraw/appState.ts
++++ b/packages/excalidraw/appState.ts
+@@ -120,6 +120,7 @@ export const getDefaultAppState = (): Omit<
+     isCropping: false,
+     croppingElementId: null,
+     searchMatches: [],
++    penSideButtonErases: false,
+   };
+ };
+ 
+@@ -245,6 +246,7 @@ const APP_STATE_STORAGE_CONF = (<
+   isCropping: { browser: false, export: false, server: false },
+   croppingElementId: { browser: false, export: false, server: false },
+   searchMatches: { browser: false, export: false, server: false },
++  penSideButtonErases: { browser: true, export: false, server: false },
+ });
+ 
+ const _clearAppStateForStorage = <
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index a0351f8b88a55888044b196bc6d97dac02cfc59a..360a92da8e820695ec73f71dc98d6aba2c2fabec 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -38,6 +38,7 @@ import {
+   actionToggleObjectsSnapMode,
+   actionToggleCropEditor,
+ } from "../actions";
++import { actionTogglePenSideButtonEraser } from "../actions/actionTogglePenSideButtonEraser";
+ import { createRedoAction, createUndoAction } from "../actions/actionHistory";
+ import { ActionManager } from "../actions/manager";
+ import { actions } from "../actions/register";
+@@ -6458,8 +6459,14 @@ class App extends React.Component<AppProps, AppState> {
+     });
+     this.savePointer(event.clientX, event.clientY, "down");
+ 
++    // with "Pen side button erases" on, a pen's side (barrel) button acts as its eraser end
++    const isPenSideButtonErasing =
++      this.state.penSideButtonErases &&
++      event.pointerType === "pen" &&
++      event.button === POINTER_BUTTON.SECONDARY;
++
+     if (
+-      event.button === POINTER_BUTTON.ERASER &&
++      (event.button === POINTER_BUTTON.ERASER || isPenSideButtonErasing) &&
+       this.state.activeTool.type !== TOOL_TYPE.eraser
+     ) {
+       this.setState(
+@@ -6511,7 +6518,8 @@ class App extends React.Component<AppProps, AppState> {
+     if (
+       event.button !== POINTER_BUTTON.MAIN &&
+       event.button !== POINTER_BUTTON.TOUCH &&
+-      event.button !== POINTER_BUTTON.ERASER
++      event.button !== POINTER_BUTTON.ERASER &&
++      !isPenSideButtonErasing
+     ) {
+       return;
+     }
+@@ -10421,6 +10429,16 @@ class App extends React.Component<AppProps, AppState> {
+   ) => {
+     event.preventDefault();
+ 
++    // the pen's side button erases ("Pen side button erases"), so it opens no menu
++    if (
++      this.state.penSideButtonErases &&
++      "pointerType" in event.nativeEvent &&
++      event.nativeEvent.pointerType === "pen" &&
++      event.button === POINTER_BUTTON.SECONDARY
++    ) {
++      return;
++    }
++
+     if (
+       (("pointerType" in event.nativeEvent &&
+         event.nativeEvent.pointerType === "touch") ||
+@@ -10870,6 +10888,7 @@ class App extends React.Component<AppProps, AppState> {
+         actionToggleZenMode,
+         actionToggleViewMode,
+         actionToggleStats,
++        actionTogglePenSideButtonEraser,
+       ];
+     }
+ 
+diff --git a/packages/excalidraw/locales/en.json b/packages/excalidraw/locales/en.json
+index add0704de42800a26b6abd7f4f4a93f25590c1b4..3cc0b3eb872f127732a6455ccd7e2d11a4fa8ec2 100644
+--- a/packages/excalidraw/locales/en.json
++++ b/packages/excalidraw/locales/en.json
+@@ -217,6 +217,7 @@
+     "zenMode": "Zen mode",
+     "objectsSnapMode": "Snap to objects",
+     "exitZenMode": "Exit zen mode",
++    "penSideButtonErases": "Pen side button erases",
+     "cancel": "Cancel",
+     "clear": "Clear",
+     "remove": "Remove",
+diff --git a/packages/excalidraw/types.ts b/packages/excalidraw/types.ts
+index 1259050efbece492a7a1044278faf5a09179b972..2a3ffb4d30c7304d52be0804c897cc72290179e9 100644
+--- a/packages/excalidraw/types.ts
++++ b/packages/excalidraw/types.ts
+@@ -411,6 +411,9 @@ export interface AppState {
+   croppingElementId: ExcalidrawElement["id"] | null;
+ 
+   searchMatches: readonly SearchMatch[];
++
++  /** a pen's side (barrel) button erases while held ("Pen side button erases") */
++  penSideButtonErases: boolean;
+ }
+ 
+ type SearchMatch = {

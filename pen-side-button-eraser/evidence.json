@@ -1,0 +1,16 @@
+{
+  "note": "Selected by the author for this page. A selection is not an approval: publishing needs the person's own approval of the exact plan, in their own terminal.",
+  "approved": [
+    {
+      "file": "evidence/pen-side-button-eraser.gif",
+      "alt": "Excalidraw with a small diagram, Client, old cache and Database. A pen stroke with its side button held crosses the old cache box: the eraser turns on during the stroke and the box is erased, then the",
+      "approved": true,
+      "size": 30147,
+      "sha256": "7e5266a6a3fafb7157782a3f54c0438c91164b1850c93e737222c520ee0ad521",
+      "record": {
+        "content": "e5c3ec265d1fad2720bb24e00678d3ed13f05328a87a046b0514d2b7e684961b",
+        "date": "2026-12-19"
+      }
+    }
+  ]
+}
